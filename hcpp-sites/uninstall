@@ -1,0 +1,27 @@
+#!/bin/bash
+# Uninstall script for the HestiaCP Sites plugin: stops the Node apps and gives the domains back to
+# Hestia's default proxy template. Site files and the stored definitions in
+# /usr/local/hestia/data/hcpp/sites are kept, so a reinstall restores them.
+for f in /etc/supervisor/conf.d/hcpp-site-*.conf; do
+    [ -e "$f" ] || continue
+    program=$(basename "$f" .conf)
+    supervisorctl stop "$program" >/dev/null 2>&1
+    supervisorctl remove "$program" >/dev/null 2>&1
+    rm -f "$f"
+done
+supervisorctl reread >/dev/null 2>&1
+
+# Remove the per-domain includes first: Hestia's other templates have their own "location /".
+rm -f /home/*/conf/web/*/nginx.conf_sites /home/*/conf/web/*/nginx.ssl.conf_sites
+for conf in /usr/local/hestia/data/users/*/web.conf; do
+    [ -e "$conf" ] || continue
+    user=$(basename "$(dirname "$conf")")
+    grep "PROXY='SitesNode'" "$conf" | sed -E "s/^DOMAIN='([^']+)'.*/\1/" | while read -r domain; do
+        /usr/local/hestia/bin/v-change-web-domain-proxy-tpl "$user" "$domain" default >/dev/null 2>&1
+    done
+done
+rm -f /usr/local/hestia/data/templates/web/nginx/SitesNode.tpl /usr/local/hestia/data/templates/web/nginx/SitesNode.stpl
+rm -f /etc/nginx/conf.d/hcpp-sites.conf
+rm -rf /usr/local/hestia/web/sites-webhook
+nginx -t >/dev/null 2>&1 && systemctl reload nginx
+exit 0

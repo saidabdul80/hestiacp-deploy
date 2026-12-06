@@ -1,0 +1,15 @@
+#!/bin/bash
+# Install script for the HestiaCP Processes plugin (run as root by Pluginable).
+export DEBIAN_FRONTEND=noninteractive
+if ! command -v supervisorctl >/dev/null 2>&1; then
+    apt-get install -y supervisor
+fi
+systemctl enable --now supervisor
+mkdir -p /usr/local/hestia/data/hcpp/processes /var/log/supervisor/hcpp
+chmod 700 /usr/local/hestia/data/hcpp/processes
+chmod 750 /var/log/supervisor/hcpp
+# Recreate supervisor configs for every user from the stored definitions.
+for f in /usr/local/hestia/data/hcpp/processes/*.json; do
+    [ -e "$f" ] || continue
+    /usr/local/hestia/bin/v-invoke-plugin processes_rebuild "$(basename "$f" .json)" >/dev/null
+done

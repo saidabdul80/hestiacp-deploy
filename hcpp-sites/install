@@ -1,0 +1,41 @@
+#!/bin/bash
+# Install script for the HestiaCP Sites plugin (run as root by Pluginable).
+export DEBIAN_FRONTEND=noninteractive
+DIR="$(cd "$(dirname "$0")" && pwd)"
+
+if ! command -v supervisorctl >/dev/null 2>&1; then
+    apt-get install -y supervisor
+fi
+systemctl enable --now supervisor
+command -v git >/dev/null 2>&1 || apt-get install -y git
+
+mkdir -p /usr/local/hestia/data/hcpp/sites /var/log/supervisor/hcpp-sites
+chmod 700 /usr/local/hestia/data/hcpp/sites
+chmod 750 /var/log/supervisor/hcpp-sites
+
+# Proxy template for Node sites (the "location /" comes from the plugin's per-domain include).
+for ext in tpl stpl; do
+    install -m 644 "$DIR/templates/SitesNode.$ext" "/usr/local/hestia/data/templates/web/nginx/SitesNode.$ext"
+done
+
+# WebSocket-friendly Connection header for the Node proxy.
+cat > /etc/nginx/conf.d/hcpp-sites.conf <<'NGINX'
+# HestiaCP Sites plugin
+map $http_upgrade $connection_upgrade_sites {
+    default upgrade;
+    ''      '';
+}
+NGINX
+
+# Quick-deploy webhook endpoint on the panel (no login; checked by token).
+mkdir -p /usr/local/hestia/web/sites-webhook
+install -m 644 "$DIR/webhook/index.php" /usr/local/hestia/web/sites-webhook/index.php
+
+nginx -t >/dev/null 2>&1 && systemctl reload nginx
+
+# Restore Node apps and proxy settings for every user from the stored definitions.
+for f in /usr/local/hestia/data/hcpp/sites/*.json; do
+    [ -e "$f" ] || continue
+    /usr/local/hestia/bin/v-invoke-plugin sites_rebuild "$(basename "$f" .json)" >/dev/null
+done
+exit 0

@@ -1,0 +1,11 @@
+#!/bin/bash
+# Uninstall script for the HestiaCP Processes plugin: stops and removes the managed processes.
+# The stored definitions in /usr/local/hestia/data/hcpp/processes are kept, so a reinstall restores them.
+for f in /etc/supervisor/conf.d/hcpp-*.conf; do
+    [ -e "$f" ] || continue
+    program=$(basename "$f" .conf)
+    supervisorctl stop "$program:*" >/dev/null 2>&1
+    supervisorctl remove "$program" >/dev/null 2>&1
+    rm -f "$f"
+done
+supervisorctl reread >/dev/null 2>&1
